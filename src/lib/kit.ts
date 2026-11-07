@@ -119,6 +119,28 @@ export function createKitClient(apiKey: string) {
       )
     },
 
+    /**
+     * Get-or-create a tag by name. KIT v4 treats POST /v4/tags as idempotent
+     * on name (case-insensitive): it returns 200 with the existing tag, or
+     * 201 with a new one. Both come back as { tag: { id, name } }.
+     */
+    async createTag(name: string): Promise<{ id: number; name: string }> {
+      const data = await withRetry(() => kitFetch('POST', '/tags', { name }))
+      return { id: data.tag.id, name: data.tag.name }
+    },
+
+    /**
+     * List the tags on a subscriber (GET /v4/subscribers/{id}/tags). Read-only;
+     * used by the test script to confirm a tag was applied, since
+     * getSubscriber's response doesn't include tags.
+     */
+    async getSubscriberTags(subscriberId: number): Promise<{ id: number; name: string }[]> {
+      const data = await withRetry(() =>
+        kitFetch('GET', `/subscribers/${subscriberId}/tags?per_page=1000`)
+      )
+      return (data.tags ?? []).map((t: { id: number; name: string }) => ({ id: t.id, name: t.name }))
+    },
+
     async removeTag(subscriberId: number, tagId: number): Promise<void> {
       await withRetry(() =>
         kitFetch('DELETE', `/tags/${tagId}/subscribers/${subscriberId}`)

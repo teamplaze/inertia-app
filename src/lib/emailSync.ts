@@ -47,8 +47,24 @@ function getArtistKitApiKey(artist: Artist): string {
   return key
 }
 
-function getKitClientForArtist(artist: Artist) {
-  return createKitClient(getArtistKitApiKey(artist))
+type KitClient = ReturnType<typeof createKitClient>
+
+// The only way this module gets a KIT client. When the artist's KIT is
+// disabled (kitEnabled: false) it logs at info level and returns
+// `disabledValue` without building a client or reading the API key env var,
+// so a disabled artist's key can be removed from the environment safely.
+// KIT errors still propagate to the caller's own safe()/try-catch.
+async function withKit<T>(
+  artist: Artist,
+  op: string,
+  disabledValue: T,
+  fn: (kit: KitClient) => Promise<T>
+): Promise<T> {
+  if (!ARTIST_KIT_CONFIG[artist].kitEnabled) {
+    console.info(`[emailSync] KIT disabled for ${artist} — skipping ${op}`)
+    return disabledValue
+  }
+  return fn(createKitClient(getArtistKitApiKey(artist)))
 }
 
 type TagKey =
@@ -70,9 +86,15 @@ type TagKey =
 // from the URL.
 // Set -1 for any tag not yet configured — calls will be skipped with a
 // console.warn until real IDs are provided.
-const ARTIST_KIT_CONFIG: Record<Artist, { apiKeyEnv: string; tags: Record<TagKey, number> }> = {
+// kitEnabled: false turns off every KIT call for that artist (Loops sync is
+// unaffected) and makes its API key env var optional.
+const ARTIST_KIT_CONFIG: Record<
+  Artist,
+  { apiKeyEnv: string; kitEnabled: boolean; tags: Record<TagKey, number> }
+> = {
   babatunde: {
     apiKeyEnv: 'KIT_API_KEY_BABATUNDE',
+    kitEnabled: true,
     tags: {
       interest: 20992410,
       waitlist: 20992414,
@@ -89,6 +111,8 @@ const ARTIST_KIT_CONFIG: Record<Artist, { apiKeyEnv: string; tags: Record<TagKey
   },
   goldsteps: {
     apiKeyEnv: 'KIT_API_KEY_GOLDSTEPS',
+    // Gold Steps project closed and KIT account disabled (Nov 2026).
+    kitEnabled: false,
     tags: {
       interest: 21129517,
       waitlist: 21129552,
@@ -145,7 +169,9 @@ export async function safeKitUpsert(
   userId?: string
 ): Promise<number | null> {
   try {
-    return await getKitClientForArtist(artist).upsertSubscriber(email, fields, userId)
+    return await withKit<number | null>(artist, 'upsertSubscriber', null, kit =>
+      kit.upsertSubscriber(email, fields, userId)
+    )
   } catch (err) {
     console.error(
       `[emailSync] kit.upsertSubscriber (${artist}) failed:`,
@@ -167,7 +193,9 @@ export async function safeKitApplyTag(
     )
     return
   }
-  await safe(`kit.applyTag(${tagKey})`, () => getKitClientForArtist(artist).applyTag(subscriberId, tagId))
+  await safe(`kit.applyTag(${tagKey})`, () =>
+    withKit(artist, `applyTag(${tagKey})`, undefined, kit => kit.applyTag(subscriberId, tagId))
+  )
 }
 
 export async function safeKitRemoveTag(
@@ -182,7 +210,9 @@ export async function safeKitRemoveTag(
     )
     return
   }
-  await safe(`kit.removeTag(${tagKey})`, () => getKitClientForArtist(artist).removeTag(subscriberId, tagId))
+  await safe(`kit.removeTag(${tagKey})`, () =>
+    withKit(artist, `removeTag(${tagKey})`, undefined, kit => kit.removeTag(subscriberId, tagId))
+  )
 }
 
 export async function safeKitUpdateCustomField(
@@ -193,47 +223,135 @@ export async function safeKitUpdateCustomField(
   value: string | number | boolean
 ): Promise<void> {
   await safe(`kit.updateCustomField(${field})`, () =>
-    getKitClientForArtist(artist).updateCustomField(subscriberId, email, field, value)
+    withKit(artist, `updateCustomField(${field})`, undefined, kit =>
+      kit.updateCustomField(subscriberId, email, field, value)
+    )
   )
 }
 
-// Same wave-number extraction WaveCard.tsx uses to label a tier ("Wave 2" -> 2).
-// Babatunde's existing convention is "act_N" (matches KIT tag names like
-// inertia_buyer_act_1); Gold Steps has no tiers live yet, so "wave_N" is used
-// as its equivalent. Falls back to N=1 when there's no tier context.
-export async function resolveWaveLabel(
-  artist: Artist | null,
-  tierId: number | string | null
-): Promise<string> {
-  const prefix = artist === 'goldsteps' ? 'wave' : 'act'
-  if (tierId) {
-    const { data: tier } = await supabaseAdmin
+// Returns the tier's name, or null. Null means EITHER there is no tierId
+// (a donation) OR the tier lookup failed (logged here). The two cases are
+// told apart by tierId, not by this return value — see decideBuyerTierTag.
+export async function resolveTierName(tierId: number | string | null): Promise<string | null> {
+  if (!tierId) return null
+  try {
+    const { data: tier, error } = await supabaseAdmin
       .from('tiers')
       .select('name')
       .eq('id', tierId)
       .maybeSingle()
-    const waveNumber = tier?.name?.match(/\d+/)?.[0]
-    if (waveNumber) return `${prefix}_${waveNumber}`
+    if (error || !tier?.name) {
+      console.warn(
+        `[emailSync] resolveTierName: tier ${tierId} not found${error ? ` (${error.message})` : ''} — skipping buyer tier tag.`
+      )
+      return null
+    }
+    return tier.name
+  } catch (err) {
+    console.warn(
+      `[emailSync] resolveTierName: lookup for tier ${tierId} failed — skipping buyer tier tag.`,
+      err instanceof Error ? err.message : err
+    )
+    return null
   }
-  return `${prefix}_1`
 }
 
-// Applies the buyer_wave_N tag matching a resolveWaveLabel()-style string
-// (e.g. "act_2" -> buyer_wave_2). Only waves 1-3 have tags configured — for
-// anything else, logs a warning and skips rather than guessing.
-export async function safeKitApplyBuyerWaveTag(
+export const BUYER_TAG_PREFIX = 'inertia_buyer_'
+export const DONATION_TAG_NAME = 'inertia_donation'
+
+// Pure, no network. Tier purchase -> "inertia_buyer_" + slug(tier name);
+// donation (null) -> "inertia_donation". Tiers sharing a name share the tag.
+// e.g. "Act 6" -> inertia_buyer_act_6, "Heaux Hopera Package" -> inertia_buyer_heaux_hopera_package
+export function buyerTagName(tierName: string | null): string {
+  if (tierName == null) return DONATION_TAG_NAME
+  const slug = tierName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  return `${BUYER_TAG_PREFIX}${slug}`
+}
+
+export type BuyerTierTagDecision = { tagName: string } | { skipReason: string }
+
+// Pure, no network. Decides which purchase tag (if any) to apply:
+// - no tierId (donation)          -> inertia_donation
+// - tierId but no tier name       -> skip (lookup failed; never tag a buyer as a donor)
+// - tier name with no [a-z0-9]    -> skip
+// - otherwise                     -> buyerTagName(tierName)
+export function decideBuyerTierTag(
+  tierId: number | string | null | undefined,
+  tierName: string | null
+): BuyerTierTagDecision {
+  if (!tierId) return { tagName: DONATION_TAG_NAME }
+  if (tierName == null) {
+    return { skipReason: `tier ${tierId} has no resolved name (lookup failed)` }
+  }
+  const tagName = buyerTagName(tierName)
+  if (tagName === BUYER_TAG_PREFIX) {
+    return { skipReason: `tier name "${tierName}" has no letters or digits` }
+  }
+  return { tagName }
+}
+
+// Tag IDs resolved this process lifetime, keyed `${artist}:${lowercased name}`
+// (KIT matches tag names case-insensitively). Only successful lookups are cached.
+const tagIdCache = new Map<string, number>()
+
+// Get-or-create a KIT tag by name and return its ID, or null when the
+// artist's KIT is disabled. Throws on KIT failure; safeKitApplyBuyerTierTag
+// catches and logs it.
+export async function getOrCreateTagId(artist: Artist, tagName: string): Promise<number | null> {
+  const cacheKey = `${artist}:${tagName.toLowerCase()}`
+  const cached = tagIdCache.get(cacheKey)
+  if (cached != null) return cached
+  const tag = await withKit<{ id: number; name: string } | null>(
+    artist,
+    `createTag(${tagName})`,
+    null,
+    kit => kit.createTag(tagName)
+  )
+  if (!tag) return null
+  tagIdCache.set(cacheKey, tag.id)
+  return tag.id
+}
+
+// Applies a raw KIT tag ID (for tags created at runtime, which have no TagKey).
+export async function safeKitApplyTagId(
   artist: Artist,
   subscriberId: number,
-  waveLabel: string
+  tagId: number
 ): Promise<void> {
-  const waveNumber = Number(waveLabel.match(/_(\d+)$/)?.[1])
-  const tagKey: TagKey | null =
-    waveNumber === 1 ? 'buyer_wave_1' : waveNumber === 2 ? 'buyer_wave_2' : waveNumber === 3 ? 'buyer_wave_3' : null
-  if (!tagKey) {
-    console.warn(
-      `[emailSync] Could not resolve a buyer_wave tag from wave label "${waveLabel}" (only waves 1-3 are configured) — skipping wave-specific tag.`
+  await safe(`kit.applyTagId(${tagId})`, () =>
+    withKit(artist, `applyTagId(${tagId})`, undefined, kit => kit.applyTag(subscriberId, tagId))
+  )
+}
+
+// Applies the per-tier buyer tag, or the donation tag when there's no tierId,
+// creating the tag in KIT first if it doesn't exist. Never throws: a failure
+// here is logged and leaves the rest of the purchase sync (incl. the general
+// `buyer` tag) unaffected.
+export async function safeKitApplyBuyerTierTag(
+  artist: Artist,
+  subscriberId: number,
+  tierId: number | string | null | undefined,
+  tierName: string | null
+): Promise<void> {
+  const decision = decideBuyerTierTag(tierId, tierName)
+  if ('skipReason' in decision) {
+    console.warn(`[emailSync] Skipping buyer tier tag: ${decision.skipReason}.`)
+    return
+  }
+  const { tagName } = decision
+  let tagId: number | null
+  try {
+    tagId = await getOrCreateTagId(artist, tagName)
+    if (tagId == null) return // KIT disabled for this artist (already logged)
+  } catch (err) {
+    console.error(
+      `[emailSync] kit.getOrCreateTag(${tagName}) (${artist}) failed — buyer tier tag not applied:`,
+      err instanceof Error ? err.message : err
     )
     return
   }
-  await safeKitApplyTag(artist, subscriberId, tagKey)
+  await safeKitApplyTagId(artist, subscriberId, tagId)
 }

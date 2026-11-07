@@ -6,12 +6,12 @@ import { PostHog } from 'posthog-node';
 import {
   type CampaignStatus,
   getArtistForProject,
-  resolveWaveLabel,
+  resolveTierName,
   safeLoopsContact,
   safeLoopsEvent,
   safeKitUpsert,
   safeKitApplyTag,
-  safeKitApplyBuyerWaveTag,
+  safeKitApplyBuyerTierTag,
   safeKitRemoveTag,
   safeKitUpdateCustomField,
 } from '@/lib/emailSync';
@@ -254,10 +254,10 @@ export async function POST(req: Request) {
                                 finalUserId ?? undefined
                             );
                             if (subscriberId != null) {
-                                const waveLabel = await resolveWaveLabel(artist, tierId ?? null);
+                                const tierName = await resolveTierName(tierId ?? null);
                                 await Promise.all([
                                     safeKitApplyTag(artist, subscriberId, 'buyer'),
-                                    safeKitApplyBuyerWaveTag(artist, subscriberId, waveLabel),
+                                    safeKitApplyBuyerTierTag(artist, subscriberId, tierId, tierName),
                                     safeKitApplyTag(artist, subscriberId, 'do_not_promote'),
                                     safeKitRemoveTag(artist, subscriberId, 'waitlist'),
                                     safeKitUpdateCustomField(artist, subscriberId, customerEmail, 'campaign_status', 'buyer'),

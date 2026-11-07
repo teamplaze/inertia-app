@@ -6,8 +6,10 @@
  * Run with: npx tsx scripts/test-email-sync.ts
  * By default only runs steps 1, 3, 4, 5 (the ones affected by the
  * Loops create-then-update fallback and the KIT auth header fix).
- * Pass --all to run the full suite (adds steps 0, 2, 6-10).
+ * Pass --all to run the full suite (adds steps 0, 2, 6-12).
  * Pass --steps=7,8,9,10 to run an explicit subset.
+ * Step 11 creates a real tag in the Babatunde KIT account (delete it by hand
+ * afterwards); step 12 is a no-network check of buyerTagName().
  *
  * Steps 7-10 replicate the sync logic inline from each route handler
  * (src/app/api/auth/sign-up, src/app/api/waitlist, src/app/api/webhooks/stripe,
@@ -118,7 +120,7 @@ function classifyLoopsCall(logs: string[], label: 'loops.createOrUpdateContact' 
 
 function resolveSteps(): Set<number> {
   const args = process.argv.slice(2)
-  if (args.includes('--all')) return new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+  if (args.includes('--all')) return new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
   const stepsArg = args.find(a => a.startsWith('--steps='))
   if (stepsArg) {
     return new Set(
@@ -155,13 +157,15 @@ async function main() {
   const { createClient } = await import('@supabase/supabase-js')
   const {
     getArtistForProject,
-    resolveWaveLabel,
+    resolveTierName,
+    buyerTagName,
+    decideBuyerTierTag,
     splitFullName,
     safeLoopsContact,
     safeLoopsEvent,
     safeKitUpsert,
     safeKitApplyTag,
-    safeKitApplyBuyerWaveTag,
+    safeKitApplyBuyerTierTag,
     safeKitRemoveTag,
     safeKitUpdateCustomField,
   } = await import('../src/lib/emailSync')
@@ -533,6 +537,11 @@ async function main() {
   // ---------------------------------------------------------------------
   // Step 8: Waitlist sync (replicates src/app/api/waitlist/route.ts)
   // ---------------------------------------------------------------------
+  // NOTE (steps 8-10): these use project 5 (Babatunde dev), which is not in
+  // PROJECT_ARTIST_MAP, so getArtistForProject(5) returns null and every KIT
+  // call below is skipped. classifyKitCall() then reports PASS for KIT calls
+  // that never ran. Only their Loops checks are meaningful. Step 11 tests the
+  // KIT tag path directly.
   if (!selectedSteps.has(8)) {
     step(8, 'Waitlist sync — SKIPPED')
   } else {
@@ -615,7 +624,7 @@ async function main() {
     let purchaseSubscriberId: number | null = null
 
     // Look up a real non-wave-1 tier for project 5 so the dynamic wave-tag
-    // mapping (resolveWaveLabel + safeKitApplyBuyerWaveTag) can be exercised
+    // mapping (resolveTierName + safeKitApplyBuyerTierTag) can be exercised
     // against something other than the wave-1 default/fallback.
     const { data: babatundeTiers } = await supabase
       .from('tiers')
@@ -668,10 +677,10 @@ async function main() {
             (async () => {
               purchaseSubscriberId = await safeKitUpsert(artist, TEST_EMAIL, undefined, userId)
               if (purchaseSubscriberId != null) {
-                const waveLabel = await resolveWaveLabel(artist, testTierId)
+                const tierName = await resolveTierName(testTierId)
                 await Promise.all([
                   safeKitApplyTag(artist, purchaseSubscriberId, 'buyer'),
-                  safeKitApplyBuyerWaveTag(artist, purchaseSubscriberId, waveLabel),
+                  safeKitApplyBuyerTierTag(artist, purchaseSubscriberId, testTierId, tierName),
                   safeKitApplyTag(artist, purchaseSubscriberId, 'do_not_promote'),
                   safeKitRemoveTag(artist, purchaseSubscriberId, 'waitlist'),
                   safeKitUpdateCustomField(artist, purchaseSubscriberId, TEST_EMAIL, 'campaign_status', 'buyer'),
@@ -823,6 +832,112 @@ async function main() {
         profile_status: 'complete',
         inertia_user_id: userId,
       })
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Step 11: KIT get-or-create tag (Babatunde account), applied + read back.
+  // Calls the KIT client directly, like steps 3-5. Creates a REAL tag that
+  // stays in KIT — delete it by hand afterwards.
+  // ---------------------------------------------------------------------
+  const TEST_TAG_NAME = 'inertia_test_tier_tag_DELETE_ME'
+  if (!selectedSteps.has(11)) {
+    step(11, 'KIT createTag get-or-create — SKIPPED')
+  } else {
+    step(11, `KIT createTag get-or-create ("${TEST_TAG_NAME}", Babatunde account)`)
+    let tagId: number | null = null
+    try {
+      const first = await kit.createTag(TEST_TAG_NAME)
+      const second = await kit.createTag(TEST_TAG_NAME)
+      info(`first call:  id=${first.id} name="${first.name}"`)
+      info(`second call: id=${second.id} name="${second.name}"`)
+      if (!first.id || !second.id) {
+        fail('createTag did not return an id')
+      } else if (first.id !== second.id) {
+        fail(`createTag returned different ids (${first.id} vs ${second.id}) — not idempotent on name`)
+      } else {
+        tagId = first.id
+        pass(`createTag is idempotent on name: both calls returned id=${tagId}`)
+      }
+    } catch (err) {
+      fail(`createTag threw: ${(err as Error).message}`)
+    }
+
+    if (tagId != null) {
+      // Reuse step 3's subscriber if it ran; otherwise upsert without userId
+      // so this step doesn't write profile sync status.
+      let tagSubscriberId = subscriberId
+      if (tagSubscriberId == null) {
+        try {
+          tagSubscriberId = await kit.upsertSubscriber(TEST_EMAIL)
+          info(`upserted test subscriber: subscriberId=${tagSubscriberId}`)
+        } catch (err) {
+          fail(`upsertSubscriber threw: ${(err as Error).message}`)
+        }
+      }
+
+      if (tagSubscriberId != null) {
+        try {
+          await kit.applyTag(tagSubscriberId, tagId)
+          pass(`applyTag resolved for subscriberId=${tagSubscriberId}, tagId=${tagId}`)
+        } catch (err) {
+          fail(`applyTag threw: ${(err as Error).message}`)
+        }
+
+        // Read-back. getSubscriber confirms the subscriber; its response has
+        // no tags, so the tag itself is confirmed via the subscriber's tag list.
+        try {
+          const subscriber = await kit.getSubscriber(tagSubscriberId)
+          pass(`getSubscriber read back ${subscriber.email_address} (id=${subscriber.id})`)
+          const tags = await kit.getSubscriberTags(tagSubscriberId)
+          if (tags.some(t => t.id === tagId)) {
+            pass(`subscriber's tag list includes "${TEST_TAG_NAME}" (id=${tagId})`)
+          } else {
+            fail(`subscriber's tag list does not include tag id=${tagId} (got ${tags.length} tags)`)
+          }
+        } catch (err) {
+          fail(`read-back threw: ${(err as Error).message}`)
+        }
+      }
+
+      manualVerify(`Delete this tag in the Babatunde KIT account by hand: "${TEST_TAG_NAME}" (id=${tagId})`)
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Step 12: buyerTagName() — pure, no network
+  // ---------------------------------------------------------------------
+  if (!selectedSteps.has(12)) {
+    step(12, 'buyerTagName (no network) — SKIPPED')
+  } else {
+    step(12, 'buyerTagName (no network)')
+    const cases: [string | null, string][] = [
+      ['Act 6', 'inertia_buyer_act_6'],
+      ['Wave 2', 'inertia_buyer_wave_2'],
+      ['Heaux Hopera Package', 'inertia_buyer_heaux_hopera_package'],
+      ['  Act 6 + In-Person! ', 'inertia_buyer_act_6_in_person'],
+      [null, 'inertia_donation'],
+    ]
+    for (const [input, expected] of cases) {
+      const actual = buyerTagName(input)
+      const label = input === null ? 'null (donation)' : JSON.stringify(input)
+      if (actual === expected) pass(`${label} -> ${actual}`)
+      else fail(`${label} -> expected "${expected}", got "${actual}"`)
+    }
+
+    // decideBuyerTierTag: tierId decides donation vs. buyer, so a failed tier
+    // lookup (tierId present, name null) is skipped, never tagged as a donor.
+    const donation = decideBuyerTierTag(null, null)
+    if ('tagName' in donation && donation.tagName === 'inertia_donation') {
+      pass('decideBuyerTierTag(no tierId) -> inertia_donation')
+    } else {
+      fail(`decideBuyerTierTag(no tierId) -> expected inertia_donation, got ${JSON.stringify(donation)}`)
+    }
+    const lookupFailed = decideBuyerTierTag(42, null)
+    if ('skipReason' in lookupFailed) {
+      pass(`decideBuyerTierTag(tierId=42, name=null) -> skipped (${lookupFailed.skipReason})`)
+    } else {
+      fail(`decideBuyerTierTag(tierId=42, name=null) -> expected skip, got ${JSON.stringify(lookupFailed)}`)
     }
   }
 

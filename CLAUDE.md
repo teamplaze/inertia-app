@@ -11,37 +11,46 @@ The codebase is moving into a build phase.
 Focus: remove the biggest pain points that come up while a project is live. Admin inputs will eventually
 get a UI, but that is not needed yet — do not build one.
 
-1. **Smoother data entry for new waves.** Perks (`tier_perks`) and budget numbers are loaded into the DB
-   by hand today. Goal: Ian supplies raw input and the required SQL is generated automatically, which he
-   can review and tweak before applying. No CSV import step — the generator writes SQL directly.
-   - **Wave/perks side: solved.** See "Wave rollout procedure" below for the current script pattern,
-     and "Planned: /new-wave slash command" for the automation of it. This fully replaces the old
-     CSV export → Notepad++ edit → manual UUID regen process.
+1. **Smoother data entry for new waves.**
+   - **Wave/perks side: done.** `/new-wave` (`.claude/commands/new-wave.md`) generates one reviewable
+     SQL script per wave. It has two modes: create (raw input → dev or prod script) and promote (dev CSV export →
+     prod script). Built Nov 2026. First live test: the next Babatunde wave. See "Wave rollout procedure".
    - **Budget/milestone side: still open.** `project_milestones` and `budget_line_items` are still
-     hand-entered. This is a separate command/skill from `/new-wave`, not an extension of it — not yet
-     designed, and blocked on the budget_categories audit (see goal 4) settling what the current schema
-     actually needs.
-2. **Email list management and sync.** When a new wave launches, a separate tag and segment should be
-   created in KIT automatically. Also simplify the tagging system as a whole, then write an artist-facing
-   guide covering what each tag means and how to send communications with them.
-3. **Email sending flow.** The current flow is: generate a template in Claude, preview it in an MJML
-   previewer, tweak with AI, save iterations, and upload files to Loops. Goals: (a) transactional email
-   templates editable in an easy drag-and-drop editor; (b) automated DRIP emails so Discord updates to
-   backers are no longer sent manually.
-4. **Database and codebase audit.** The new UI left stale DB columns and likely outdated files. Walk
-   through, review, and clean up what is no longer relevant. This is collaborative: propose removals with
-   evidence (usage in code, usage in DB) and never drop a column or delete a file unilaterally.
-   Known candidate to review: the status Badge helper on the artist dashboard accepts `active` / `Live`, which
-   are not real `projects.status` values.
+     hand-entered. Separate command/skill from `/new-wave`; blocked on the goal 4 budget audit.
+2. **Email list management and sync.** Simplify the tag scheme, create a tag + segment automatically for
+   every new wave, then write an artist-facing guide to the tags and how to send with them.
+   - **Per-tier buyer tags: done (Nov 2026).** Purchases get `inertia_buyer_<slug of tiers.name>` via
+     get-or-create at purchase time (KIT is the source of truth; no schema change). Donations get
+     `inertia_donation`. The old buyer_wave_1/2/3 and nonbuyer_wave_1/2 TagKeys/IDs are unused, so they're
+     goal 4 cleanup candidates.
+   - Must line up with the provider-agnostic design ("Inertia Email & Audience System — Design"):
+     Supabase is the source of truth for the audience, with an adapter per ESP. Don't build the
+     per-wave tagging as KIT-only.
+   - `PROJECT_ARTIST_MAP` is `{ 2: 'babatunde', 4: 'goldsteps' }`. It keys on project ID alone and isn't
+     environment-aware: a dev project whose ID is 2 or 4 syncs to the live KIT account, which is acceptable
+     (dev emails are team-owned or fake). Dev Babatunde is project 5, which is unmapped, so test steps 8–10
+     skip KIT; step 11 tests KIT tagging directly.
+   - Gold Steps KIT tag IDs are real (commit 901c64e), not `-1`. Gold Steps KIT is now disabled via
+     `kitEnabled: false` in `ARTIST_KIT_CONFIG`.
+3. **Email sending flow: done.**
+   - (a) Templates: **done.** Themed email templates are built and edited directly in Loops, which
+     replaces the hand-built MJML → Loops upload flow.
+   - (b) Automated DRIP: **done.** The `backerJoined` Day 2/4/7 Loops workflow is live (set up via the
+     Loops connector) and replaces the hand-sent Profile & Discord campaigns.
+4. **Database and codebase audit.** Collaborative: propose removals with evidence, and never drop a column
+   or delete a file unilaterally. Known candidates:
+   - Artist dashboard status Badge accepts `active` / `Live`, which aren't real `projects.status` values.
+   - `TierCard.tsx` is unused (replaced by `WaveCard`).
+   - Budget tables (`budget_categories`, `budget_line_items`), `increment_tier_stats`, and the two
+     migration directories.
 
 ### Suggested build order
-1. ~~Audit `tier_perks`/`tiers` and build the wave rollout generator~~ — done; see "Wave rollout procedure".
-2. Goal 2 as a chain: simplify the KIT tag scheme → automate per-wave tag + segment → write the artist guide.
-3. Finish the goal 4 audit on budget tables (`budget_categories`, `budget_line_items`), `increment_tier_stats`,
-   and the two migration directories — this settles the schema the budget/milestone entry command needs.
-4. Build the separate budget/milestone entry command/skill, once step 3 has settled the schema.
-5. Goal 3 (templates, DRIP) is Loops-side and can run in parallel with any step. First check whether the
-   Loops built-in visual editor already covers drag-and-drop before adding tooling or integrations.
+1. ~~Wave rollout generator / `/new-wave`~~: done.
+2. ~~DRIP automation (goal 3b)~~: done.
+3. **Goal 2 as a chain:** simplify the tag scheme → automate the per-wave tag + segment (through the
+   provider adapter) → write the artist guide.
+4. Goal 4 budget audit → then build the budget/milestone entry command.
+5. ~~Goal 3a (Loops templates)~~: done.
 
 ## Workflow rules
 - For non-trivial changes, start with a read-only assessment: report findings, make no edits.
@@ -98,8 +107,8 @@ get a UI, but that is not needed yet — do not build one.
 ### Rules
 - After any CSV import with explicit IDs, fix the sequence:
   `SELECT setval(pg_get_serial_sequence('<table>', 'id'), (SELECT MAX(id) FROM <table));`
-- Tier scheduling uses sale_start_at / sale_end_at with `America/Chicago` timezone casting.
-  `tiers.status` must be flipped manually — there is no auto-scheduler (see Open Issues).
+- Tier scheduling uses `sale_start_at` / `sale_end_at`, stored with explicit UTC offsets. New tiers are
+  loaded as `active` by `/new-wave`; there is no auto-scheduler (see "Wave rollout procedure" and Open Issues).
 - `has_royalties` (projects, default true) is data, not code. Never hardcode project IDs or artist names for it.
   Currently false for Twist It (slug: twist-it-video) and Gold Steps (slug: gold-steps-tour).
 - `tiers.stripe_price_id`: confirmed unused — checkout and the webhook build everything inline via `price_data`
@@ -109,69 +118,40 @@ get a UI, but that is not needed yet — do not build one.
 
 ## Wave rollout procedure
 
-Replaces the old process (export tier_perks CSV → edit in Notepad++ → manually retarget tier_id →
-manually regenerate UUIDs → paste back in). That process worked but had a real failure mode: reusing a
-row's existing `id` while changing its `tier_id` is a primary-key collision risk if the UUID isn't
-regenerated by hand every time.
+Run `/new-wave`. The full SQL template lives in `.claude/commands/new-wave.md`; don't duplicate it here.
 
-### Current process: one script, dev then prod
-Close the old tier, create the new one, and insert its perks in a single transaction. The `WITH` clause
-lets the perks insert reference the new tier's auto-generated id directly — no CSV, no manual UUID step:
+### What the script does
+One script, one transaction:
+1. Close the project's currently active tier(s): `status = 'closed'`,
+   `sale_end_at = LEAST(COALESCE(sale_end_at, now()), now())`.
+2. Insert the new tier(s) as `'active'`, each with its `tier_perks`, via one `WITH ... RETURNING id` block per tier.
 
-```sql
-BEGIN;
+There is no separate flip step. Running the script ahead of launch is fine: waves aren't sold back to back,
+so closing the prior wave at load time is intended. New tiers show "Closed" until `sale_start_at`; this is expected.
 
--- 1. Close the current wave
-UPDATE tiers
-SET status = 'closed',
-    sale_end_at = now()
-WHERE id = <old_tier_id>;
+### Flow
+`/new-wave` for dev → tweak by hand in dev if needed → export `tiers` + `tier_perks` CSV →
+`/new-wave` promote → review → run in prod.
 
--- 2. Create the new wave, and insert its perks in the same statement
-WITH new_tier AS (
-  INSERT INTO tiers (project_id, name, price, status, sale_start_at, sale_end_at, total_slots)
-  VALUES (<project_id>, '<wave name>', <price>, 'active', '<start, with explicit UTC offset>', '<end, with explicit UTC offset>', <slots or NULL>)
-  RETURNING id
-)
-INSERT INTO tier_perks (id, tier_id, label, is_exclusive, sort_order, created_at, category)
-SELECT gen_random_uuid(), new_tier.id, v.label, v.is_exclusive, v.sort_order, now(), v.category
-FROM new_tier, (VALUES
-  ('<perk label>', <true|false>, 1, '<category>'),
-  ('<perk label>', <true|false>, 2, '<category>')
-) AS v(label, is_exclusive, sort_order, category);
+Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
 
-COMMIT;
-```
+### Rules
+- Never insert `id` or `created_at`. Don't populate `stripe_price_id` (checkout doesn't read it). No `setval` needed.
+- Timestamps in UTC with explicit offsets, converted with DST in mind (e.g. ET is `-04` during EDT, `-05` during EST).
+- Multi-tier waves: 2+ active tiers render side by side (highest price left), with the compact donate card
+  below. Tiers may share a name (e.g. "Act 6") and are told apart by description/price.
+- A multi-item perk (e.g. a merch bundle) has no sub-bullet support in `WaveCard`; fold the contents into one label.
+- `category` is free text. Only six values appear in the `PerksSection` explainer (`Inertia Perks`, `Physical`,
+  `Events & Livestreams`, `Community`, `Exclusive Content`, `Recognition`); others still render in `WaveCard`.
+- Pre-launch: `projects.status` must be `'Fundraising'`.
+- Post-sale: cards don't close at `sale_end_at` on their own. Close them by hand or let the next `/new-wave`
+  run close them. Open pages need a reload to see new tiers.
 
-- Run this in dev first, confirm the page renders as expected, then run the equivalent against prod with
-  prod's own `project_id` and the correct tier to close. Dev and prod can have different `project_id` and
-  tier `id` numbering for the same artist — confirm both before running.
-- `status = 'active'` from the start is safe even when the wave shouldn't be visible yet:
-  `WaveCard` independently gates on `sale_start_at` and keeps the card showing closed/countdown until
-  that time, confirmed in dev. There is no need to stage as `upcoming` and flip it manually.
-- Always give `sale_start_at` / `sale_end_at` an explicit UTC offset (e.g. `-04` for ET during EDT) rather
-  than a bare timestamp, so the stored value doesn't depend on the session's timezone setting.
-- A multi-item perk (e.g. a merch bundle with several contents) has no sub-bullet support in `WaveCard` —
-  fold the contents into one label. A long folded label wraps naturally in the card and reads
-  acceptably as-is; no `white-space` CSS change has been needed in practice.
-- `category` is free text today and not constrained to the six values `PerksSection` recognizes
-  (`Inertia Perks`, `Physical`, `Events & Livestreams`, `Community`, `Exclusive Content`, `Recognition`).
-  Existing waves also use `Digital` and `General`. A perk with a category outside the six still renders
-  correctly in `WaveCard`, it just won't appear in the separate platform-level `PerksSection` explainer.
-- Do not populate `stripe_price_id` — confirmed unused (see Data layer rules above).
-- `TierCard.tsx` has been removed (confirmed dead code, no imports/usage anywhere). Only `WaveCard`
-  renders perks now.
-
-### Planned: /new-wave slash command
-Not yet built. Spec: takes project, old tier id to close, new wave name/price/dates/slots, and a raw
-perks list in plain text; generates the filled-in dev script above (not prod — prod stays a manual
-re-run after dev is checked); folds obvious multi-item bundles into single labels; warns (does not
-block) when a perk's category falls outside the six `PerksSection` recognizes, so an override is still
-possible.
-
-### Known gap
-No auto-scheduler flips `tiers.status` when `sale_end_at` passes, and a page already open when a wave
-closes won't update until reloaded (see Open Issues).
+## Closing a project
+1. Set `projects.status = 'Completed'` (the page shows the hero only) and set all its tiers to `status = 'closed'`.
+2. Set `kitEnabled: false` for the artist in `ARTIST_KIT_CONFIG` (`src/lib/emailSync.ts`). Loops contacts are kept.
+3. Optional: remove the artist's KIT API key from Vercel after deploying.
+4. Leave the config and tag IDs in place; removing them is a goal 4 decision.
 
 ## Email and lifecycle sync
 
@@ -179,11 +159,13 @@ closes won't update until reloaded (see Open Issues).
 - Loops.so — all transactional and post-purchase DRIP emails (Inertia-owned).
 - KIT — broadcast ESP for artist campaigns (Inertia-managed on behalf of artists).
 - src/lib/emailSync.ts — sync logic. `ARTIST_KIT_CONFIG` is the single source of truth for per-artist
-  KIT API keys and tag IDs. Both entries (`babatunde`, `goldsteps`) are fully configured with 10 tags each.
+  KIT API keys and tag IDs. Babatunde is configured with 11 tags plus per-tier buyer tags created at runtime;
+  Gold Steps KIT is disabled (`kitEnabled: false`).
 - Sync fires at four trigger points: sign-up, waitlist, purchase, profile completion.
 - Sync state is tracked with the `email_sync_status` enum.
 - Post-purchase DRIP (Babatunde): 3 emails (Day 2, 4, 7), triggered by the custom Loops event
-  `backerJoined`, separate from the transactional receipt. Copy drafted; MJML build pending.
+  `backerJoined`, separate from the transactional receipt. Live.
+- Email templates are themed and maintained in Loops; there is no MJML build step.
 
 ### API gotchas
 - Loops: `userId` must be sent in the request body.
@@ -199,7 +181,6 @@ closes won't update until reloaded (see Open Issues).
 - Loops stays the transactional/DRIP layer for now.
 - Considering either partnering with additional email services or choosing a preferred partner the
   platform integrates with natively. OnPitch is the candidate being investigated for a tight integration.
-- Goal: replace the hand-built MJML → Loops upload flow with something better (see Current goals, #3).
 - Goal: simplify the KIT tagging scheme and auto-create a tag + segment per new wave (see Current goals, #2).
 - Longer term: an in-house CRM layer in Supabase (contacts, segmentation, lifecycle state) with sending
   still delegated to external providers. Not viable until deliverability expertise or budget exists.
@@ -383,8 +364,11 @@ These were made without a designer spec and are deliberate choices — do not re
   tile rendered).
 
 ## Open issues
-- WaveCard: closed state doesn't auto-update when sale_end_at passes without a page reload.
+- WaveCard: cards don't auto-close at sale_end_at, and newly inserted tiers need a page reload to appear.
   SQL to manually close: UPDATE tiers SET status='closed' WHERE sale_end_at < NOW() AND status='active'
+- WaveCard: the two-card (multi-tier) layout is cramped at 768–1023px.
+- Act 5 buyers and past donors were mis-tagged `buyer_wave_1` by the old fallback; needs a one-time KIT cleanup.
+- Donors still also receive the general `buyer` tag.
 - Focus ring color :root vs .dark mismatch (dark #bfdcd9, light #9ecac6 — confirm light value if light mode ships)
 - Navigation mobile: further review may be needed
 - `purchase_completed` can be double-counted: it fires from both the Stripe webhook and the /success page with no shared
