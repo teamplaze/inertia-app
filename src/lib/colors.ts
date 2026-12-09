@@ -68,11 +68,11 @@ export const BG = {
   tealSpotlightTop:
     'radial-gradient(125.07% 100% at 50% 0%, #3e958e 0%, #000 37.62%)',
   tealSpotlightBottom:
-    'radial-gradient(146.13% 116.83% at 50% -16.83%, #e18d46 0%, #000 50%)',
+    'radial-gradient(146.13% 116.83% at 50% 116.83%, #3e958e 0%, #000 50%)',
   orangeSpotlightTop:
     'radial-gradient(125.07% 100% at 50% 0%, #e18d46 0%, #000 37.62%)',
   orangeSpotlightBottom:
-    'radial-gradient(146.13% 116.83% at 50% -16.83%, #e18d46 0%, #000 50%)',
+    'radial-gradient(146.13% 116.83% at 50% 116.83%, #e18d46 0%, #000 50%)',
   imageBackground:
     'linear-gradient(180deg, rgba(0,0,0,0) 0%, #000 100%), linear-gradient(180deg, rgba(225,141,70,0.50) 0%, rgba(62,149,142,0.50) 57.08%)',
 } as const;
