@@ -1,6 +1,7 @@
 @import 'material-symbols/rounded';
 @import "tailwindcss";
 @source not "../../CLAUDE.md";
+@source not "../../DESIGN.md";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
@@ -10,7 +11,7 @@
   --color-brand-dark:          #262c2b;
   --color-brand-darker:        #0f1111;
   --color-brand-teal:          #3e958e;
-  --color-brand-teal-selected: #4A6B68;
+  --color-brand-teal-selected: #347c76;
   --color-brand-green:         #22C55E;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -529,8 +530,8 @@
 }
 
 @utility bg-teal-spotlight-bottom {
-  background: radial-gradient(146.13% 116.83% at 50% -16.83%,
-    #e18d46 0%, #000 50%);
+  background: radial-gradient(146.13% 116.83% at 50% 116.83%,
+    #3e958e 0%, #000 50%);
 }
 
 @utility bg-orange-spotlight-top {
@@ -539,7 +540,7 @@
 }
 
 @utility bg-orange-spotlight-bottom {
-  background: radial-gradient(146.13% 116.83% at 50% -16.83%,
+  background: radial-gradient(146.13% 116.83% at 50% 116.83%,
     #e18d46 0%, #000 50%);
 }
 
