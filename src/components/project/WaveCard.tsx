@@ -235,7 +235,8 @@ export function WaveCard({
           ))}
         </div>
 
-        {exclusivePerks.length > 0 && (
+        {/* Footnote only distinguishes exclusive from standard perks; hide it when every perk is exclusive */}
+        {exclusivePerks.length > 0 && standardPerks.length > 0 && (
           <span className="font-body font-normal text-[18px] text-[var(--wave-text-muted)]">
             *exclusive to {tier.name} only
           </span>

@@ -17,15 +17,22 @@ get a UI, but that is not needed yet — do not build one.
      prod script). Built Nov 2026. First live test: the next Babatunde wave. See "Wave rollout procedure".
    - **Budget/milestone side: still open.** `project_milestones` and `budget_line_items` are still
      hand-entered. Separate command/skill from `/new-wave`; blocked on the goal 4 budget audit.
-2. **Email list management and sync.** Simplify the tag scheme, create a tag + segment automatically for
-   every new wave, then write an artist-facing guide to the tags and how to send with them.
+2. **Email list management and sync.** Simplify the tag scheme, give every new wave a segment, then write
+   an artist-facing guide to the tags and how to send with them. The per-wave buyer tag is already automatic
+   (below).
    - **Per-tier buyer tags: done (Nov 2026).** Purchases get `inertia_buyer_<slug of tiers.name>` via
      get-or-create at purchase time (KIT is the source of truth; no schema change). Donations get
      `inertia_donation`. The old buyer_wave_1/2/3 and nonbuyer_wave_1/2 TagKeys/IDs are unused, so they're
-     goal 4 cleanup candidates.
-   - Must line up with the provider-agnostic design ("Inertia Email & Audience System — Design"):
-     Supabase is the source of truth for the audience, with an adapter per ESP. Don't build the
-     per-wave tagging as KIT-only.
+     goal 4 cleanup candidates. Verified live against the Babatunde KIT account (test steps 3, 11, 12).
+     A tag only exists after the tier's first purchase; it is not created at wave launch.
+   - **Per-wave segment: open.** Nothing creates segments today. First check whether the KIT v4 API can
+     create segments at all (unverified; they may be UI-only). If it can't, segments become a manual
+     per-wave step documented in the artist guide.
+   - **Scope question for the tag simplification:** only buyers get per-wave tags. Nonbuyer and waitlist
+     signups are not tagged by wave; decide whether they should be.
+   - **Provider adapter: later, separate item.** The provider-agnostic design ("Inertia Email & Audience
+     System — Design") puts the audience in Supabase with an adapter per ESP. Not built: tagging currently
+     calls KIT directly from `src/lib/emailSync.ts`. Move it behind the adapter when that's built.
    - `PROJECT_ARTIST_MAP` is `{ 2: 'babatunde', 4: 'goldsteps' }`. It keys on project ID alone and isn't
      environment-aware: a dev project whose ID is 2 or 4 syncs to the live KIT account, which is acceptable
      (dev emails are team-owned or fake). Dev Babatunde is project 5, which is unmapped, so test steps 8–10
@@ -47,8 +54,9 @@ get a UI, but that is not needed yet — do not build one.
 ### Suggested build order
 1. ~~Wave rollout generator / `/new-wave`~~: done.
 2. ~~DRIP automation (goal 3b)~~: done.
-3. **Goal 2 as a chain:** simplify the tag scheme → automate the per-wave tag + segment (through the
-   provider adapter) → write the artist guide.
+3. **Goal 2 as a chain:** simplify the tag scheme → per-wave segment (check whether the KIT API can create
+   segments; else a manual step in the guide) → write the artist guide. Per-wave buyer tags: done.
+   The provider adapter is a separate, later item.
 4. Goal 4 budget audit → then build the budget/milestone entry command.
 5. ~~Goal 3a (Loops templates)~~: done.
 
@@ -173,7 +181,8 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
 - Do not write `artistInterest` to KIT.
 
 ### Onboarding a new artist (current process)
-1. Add an entry to ARTIST_KIT_CONFIG with real KIT tag IDs.
+1. Add an entry to ARTIST_KIT_CONFIG with `kitEnabled: true` and real KIT tag IDs, and map the project ID in
+   `PROJECT_ARTIST_MAP`. Per-tier buyer tags need no setup; they're created in KIT on first purchase.
 2. If the artist uses another ESP (Mailchimp, Beehiiv, Brevo…), migrate their list to KIT via CSV import.
    Do not build new per-ESP integrations — each one adds an API client, tag conventions, suppression logic, and maintenance.
 
@@ -181,7 +190,8 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
 - Loops stays the transactional/DRIP layer for now.
 - Considering either partnering with additional email services or choosing a preferred partner the
   platform integrates with natively. OnPitch is the candidate being investigated for a tight integration.
-- Goal: simplify the KIT tagging scheme and auto-create a tag + segment per new wave (see Current goals, #2).
+- Goal: simplify the KIT tagging scheme and add a segment per new wave; per-wave buyer tags are already
+  automatic (see Current goals, #2).
 - Longer term: an in-house CRM layer in Supabase (contacts, segmentation, lifecycle state) with sending
   still delegated to external providers. Not viable until deliverability expertise or budget exists.
 
