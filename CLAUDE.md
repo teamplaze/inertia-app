@@ -76,6 +76,12 @@ get a UI, but that is not needed yet — do not build one.
 - BudgetBreakdown.tsx — removed. Replaced by MilestonesList.
 - Textarea does not have a variant prop — use className for overrides.
 
+## Design system
+`DESIGN.md` (repo root) is the design source of truth: color roles, the project accent cascade,
+typography, spacing, radius, component patterns and open design questions. Read it before building or
+reskinning any UI. When a reskin settles a new pattern (e.g. stat tiles, tables), add it to `DESIGN.md`.
+The rules below are the engineering side; if the two disagree, ask before changing either.
+
 ## Styling conventions
 - Brand colors in JS/inline style contexts → BRAND.* from src/lib/colors.ts
 - Brand colors in Tailwind → brand-* utilities (bg-brand-copper, text-brand-teal, etc.)
