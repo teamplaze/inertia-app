@@ -2,6 +2,7 @@
 import { createClient } from '@/lib/supabase/server';
 import { redirect, forbidden } from 'next/navigation';
 import React from 'react';
+import { Badge } from '@/components/ui/badge';
 
 export default async function ArtistDashboardLayout({
   children,
@@ -31,24 +32,20 @@ export default async function ArtistDashboardLayout({
   }
 
   return (
-    <div className="min-h-screen bg-brand-dark">
-      <header className="border-b border-brand-teal/30 bg-brand-dark sticky top-0 z-40">
-        <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-                <span className="font-bold text-brand-copper tracking-wider uppercase">Artist Dashboard</span>
-                {/* Visual indicator for Admins */}
-                {profile.user_type === 'admin' && (
-                   <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full uppercase font-bold tracking-widest">
-                     Admin View
-                   </span>
-                )}
-            </div>
-            <div className="text-sm text-gray-400">{user.email}</div>
+    <div className="container mx-auto px-4 pt-[96px] pb-12 md:pt-[120px] max-w-7xl">
+      <div className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-4)] gap-y-[var(--spacing-2)] mb-[var(--spacing-8)]">
+        <div className="flex items-center gap-[var(--spacing-3)]">
+          <p className="font-heading font-medium text-[16px] md:text-[18px] text-[var(--color-text-300)]">
+            Artist Dashboard
+          </p>
+          {/* Visual indicator for Admins */}
+          {profile.user_type === 'admin' && (
+            <Badge className="text-[12px]">Admin view</Badge>
+          )}
         </div>
-      </header>
-      <main className="container mx-auto px-4 py-8">
-        {children}
-      </main>
+        <p className="font-body text-[14px] text-[var(--color-text-300)] break-all">{user.email}</p>
+      </div>
+      <div>{children}</div>
     </div>
   );
 }

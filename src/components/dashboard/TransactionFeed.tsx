@@ -4,9 +4,12 @@ import { useState, useEffect } from 'react';
 import { getTransactions, getAllTransactionsForExport, type TransactionData } from '@/lib/actions/dashboard';
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardContent, CardHeader } from "@/components/ui/card";
 import { DarkCard } from "@/components/ui/card-dark";
-import { Download, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+
+// Button defaults to teal; on this page hover and focus use the artist's color
+const accentBorderButton =
+  "hover:border-[var(--color-project-accent,var(--color-bg-teal))] hover:text-[var(--color-project-accent,var(--color-bg-teal))] focus-visible:border-[var(--color-project-accent,var(--color-bg-teal))]";
 
 interface TransactionFeedProps {
   projectId: number;
@@ -15,6 +18,7 @@ interface TransactionFeedProps {
 export default function TransactionFeed({ projectId }: TransactionFeedProps) {
   const [transactions, setTransactions] = useState<TransactionData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const pageSize = 20;
@@ -23,12 +27,14 @@ export default function TransactionFeed({ projectId }: TransactionFeedProps) {
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
+      setError(false);
       try {
         const { data, totalCount } = await getTransactions(projectId, page, pageSize);
         setTransactions(data);
         setTotalCount(totalCount);
       } catch (error) {
         console.error("Failed to fetch transactions", error);
+        setError(true);
       } finally {
         setLoading(false);
       }
@@ -70,86 +76,93 @@ export default function TransactionFeed({ projectId }: TransactionFeedProps) {
 
   return (
     <DarkCard>
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>Recent Contributions</CardTitle>
-        <Button  
-            size="sm" 
-            onClick={handleExport}
-            className="bg-brand-copper hover:bg-brand-copper/90 text-white"
-        >
-          <Download className="w-4 h-4 mr-2" />
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-[var(--spacing-3)]">
+        <h2 className="font-heading font-medium text-[20px] text-white">Recent Contributions</h2>
+        <Button variant="border" size="sm" className={`gap-2 ${accentBorderButton}`} onClick={handleExport}>
+          <span className="material-symbols-rounded text-[18px]! leading-none" aria-hidden="true">download</span>
           Export CSV
         </Button>
       </CardHeader>
       <CardContent>
         {loading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="w-8 h-8 animate-spin text-brand-copper" />
+          <div role="status" className="flex justify-center py-8">
+            <span
+              className="material-symbols-rounded text-[32px]! leading-none animate-spin"
+              style={{ color: 'var(--color-project-accent, var(--color-bg-teal))' }}
+              aria-hidden="true"
+            >
+              progress_activity
+            </span>
+            <span className="sr-only">Loading contributions</span>
           </div>
+        ) : error ? (
+          <p role="alert" className="font-body text-[16px] text-[#ff8383] text-center py-8">
+            We couldn&apos;t load contributions. Refresh the page to try again.
+          </p>
         ) : (
           <>
-            <div className="rounded-md border border-gray-700 overflow-hidden">
-                <Table>
-                <TableHeader className="bg-brand-darker">
-                    <TableRow className="border-gray-700 hover:bg-transparent">
-                    <TableHead className="text-gray-400">Amount</TableHead>
-                    <TableHead className="text-gray-400">Tier</TableHead>
-                    <TableHead className="text-gray-400">Backer</TableHead>
-                    <TableHead className="text-gray-400">Email</TableHead>
-                    <TableHead className="text-right text-gray-400">Date</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {transactions.length > 0 ? transactions.map((tx) => (
-                    <TableRow key={tx.id} className="border-gray-700 hover:bg-white/5">
-                        <TableCell className="font-medium text-brand-copper">
-                            ${tx.amount.toLocaleString()}
-                        </TableCell>
-                        <TableCell>{tx.tier_name}</TableCell>
-                        <TableCell>{tx.backer_name}</TableCell>
-                        <TableCell className="text-gray-400 text-sm">{tx.backer_email}</TableCell>
-                        <TableCell className="text-right text-gray-400">
-                            {new Date(tx.date).toLocaleDateString()}
-                        </TableCell>
-                    </TableRow>
-                    )) : (
-                        <TableRow>
-                            <TableCell colSpan={5} className="text-center py-8 text-gray-500">
-                                No contributions yet.
-                            </TableCell>
-                        </TableRow>
-                    )}
-                </TableBody>
-                </Table>
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Amount</TableHead>
+                  <TableHead>Tier</TableHead>
+                  <TableHead>Backer</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead className="text-right">Date</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {transactions.length > 0 ? transactions.map((tx) => (
+                  <TableRow key={tx.id}>
+                    <TableCell className="text-white font-[600]">
+                      ${Number(tx.amount).toLocaleString('en-US', { maximumFractionDigits: 0 })}
+                    </TableCell>
+                    <TableCell>{tx.tier_name}</TableCell>
+                    <TableCell className="text-white">{tx.backer_name}</TableCell>
+                    <TableCell>{tx.backer_email}</TableCell>
+                    <TableCell className="text-right">
+                      {new Date(tx.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                    </TableCell>
+                  </TableRow>
+                )) : (
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={5} className="text-center py-8 text-[var(--color-text-300)]">
+                      No contributions yet.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
 
             {/* Pagination Controls */}
             {totalCount > 0 && (
-                <div className="flex items-center justify-between mt-4">
-                    <div className="text-sm text-gray-400">
-                        Viewing {startRow}–{endRow} of {totalCount}
-                    </div>
-                    <div className="flex gap-2">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPage(p => Math.max(1, p - 1))}
-                            disabled={page === 1}
-                            className="border-gray-600 text-gray-300 hover:bg-white/10"
-                        >
-                            <ChevronLeft className="w-4 h-4" />
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                            disabled={page === totalPages}
-                            className="border-gray-600 text-gray-300 hover:bg-white/10"
-                        >
-                            <ChevronRight className="w-4 h-4" />
-                        </Button>
-                    </div>
+              <div className="flex items-center justify-between mt-4">
+                <p className="font-body text-[14px] text-[var(--color-text-300)]">
+                  Viewing {startRow}–{endRow} of {totalCount}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    variant="border"
+                    size="sm"
+                    className={accentBorderButton}
+                    aria-label="Previous page"
+                    onClick={() => setPage(p => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    <span className="material-symbols-rounded text-[18px]! leading-none" aria-hidden="true">chevron_left</span>
+                  </Button>
+                  <Button
+                    variant="border"
+                    size="sm"
+                    className={accentBorderButton}
+                    aria-label="Next page"
+                    onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                    disabled={page === totalPages}
+                  >
+                    <span className="material-symbols-rounded text-[18px]! leading-none" aria-hidden="true">chevron_right</span>
+                  </Button>
                 </div>
+              </div>
             )}
           </>
         )}

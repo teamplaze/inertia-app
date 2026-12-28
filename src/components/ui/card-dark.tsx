@@ -1,6 +1,6 @@
 import { Card } from "./card";
-import { cn } from "@/lib/utils";
 
+// The base Card already carries the standard dark surface, border and radius.
 export function DarkCard({ className, ...props }: React.ComponentProps<typeof Card>) {
-  return <Card className={cn("bg-brand-dark border-brand-copper text-white", className)} {...props} />;
+  return <Card className={className} {...props} />;
 }

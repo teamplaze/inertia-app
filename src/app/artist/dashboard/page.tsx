@@ -1,12 +1,15 @@
 // File: src/app/artist/dashboard/page.tsx
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js'; 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { CSSProperties } from 'react';
+import { CardContent, CardHeader } from "@/components/ui/card";
 import { DarkCard } from "@/components/ui/card-dark";
-import { DollarSign, Users, Star, ExternalLink } from "lucide-react";
 import Link from 'next/link';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ProgressBar } from '@/components/project/ProgressBar';
+import ProjectAccent from '@/components/dashboard/ProjectAccent';
 import TransactionFeed from '@/components/dashboard/TransactionFeed';
 import { SHOW_SLOT_LIMITS } from '@/lib/featureFlags';
 
@@ -96,14 +99,26 @@ export default async function ArtistDashboardPage(props: {
     // If still no project, show empty state
     if (!activeProject) {
         return (
-            <div className="space-y-8">
-                <h1 className="text-3xl font-medium text-white">Welcome, {profile?.full_name || 'Artist'}</h1>
-                <div className="rounded-lg border border-dashed border-gray-600 p-12 text-center bg-black/20">
-                    <h3 className="text-lg font-semibold text-white">Your dashboard is ready</h3>
-                    <p className="mt-2 text-gray-400 max-w-md mx-auto">
-                        This is your command center. No active projects found.
-                        {isAdmin && " (As an Admin, use the 'Manage Project' button on a project page to view its stats.)"}
-                    </p>
+            <div className="flex flex-col gap-[var(--spacing-8)]">
+                <h1 className="font-heading font-medium text-[32px] text-white">Welcome, {profile?.full_name || 'Artist'}</h1>
+                <div
+                    className="flex flex-col items-center text-center gap-[var(--spacing-6)] p-[var(--spacing-12)] rounded-[12px]"
+                    style={{ background: '#0f1111', border: '1px solid #3f4948' }}
+                >
+                    <span
+                        className="material-symbols-rounded text-[48px]! leading-none"
+                        style={{ color: 'var(--color-bg-teal)' }}
+                        aria-hidden="true"
+                    >
+                        monitoring
+                    </span>
+                    <div className="flex flex-col gap-[var(--spacing-3)]">
+                        <h2 className="font-heading font-medium text-[24px] text-white">Your dashboard is ready</h2>
+                        <p className="font-body text-[18px] text-[var(--color-text-200)] max-w-[480px]">
+                            This is your command center. No active projects found.
+                            {isAdmin && " As an admin, use the 'View project results' link on a project page to view its stats."}
+                        </p>
+                    </div>
                 </div>
             </div>
         );
@@ -153,123 +168,131 @@ export default async function ArtistDashboardPage(props: {
         ? Math.min(Math.round((totalRaised / activeProject.funding_goal) * 100), 100)
         : 0;
 
+    const stats = [
+        { label: 'Total funds raised', value: `$${formatAmount(totalRaised)}` },
+        { label: 'Total backers', value: totalBackers.toLocaleString('en-US') },
+        { label: 'Last contribution', value: timeAgoStr },
+    ];
+
     return (
-        <div className="space-y-8">
-            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-medium text-white">Welcome, {profile?.full_name || 'Artist'}</h1>
-                    <p className="text-gray-400 mt-1">Here is the latest on <span className="text-brand-copper font-semibold">{activeProject.project_title}</span>.</p>
-                </div>
+        <div
+            className="flex flex-col gap-[var(--spacing-8)]"
+            style={{ '--color-project-accent': activeProject.project_colors?.[0] } as CSSProperties}
+        >
+            <ProjectAccent color={activeProject.project_colors?.[0]} />
+            <div>
+                <h1 className="font-heading font-medium text-[32px] text-white">Welcome, {profile?.full_name || 'Artist'}</h1>
+                <p className="font-body text-[18px] text-[var(--color-text-200)] mt-[var(--spacing-2)]">
+                    Here is the latest on <span className="text-[var(--color-project-accent,var(--color-bg-teal))] font-[600]">{activeProject.project_title}</span>.
+                </p>
             </div>
 
             {/* --- SECTION 1: Spotlight & High Level Stats --- */}
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                
+
                 {/* 1.1 Project Spotlight Card */}
-                <DarkCard className="col-span-1 lg:col-span-1">
+                <DarkCard>
                     <CardHeader>
-                        <CardTitle className="flex justify-between items-center text-lg">
-                            Project Spotlight
-                            <Badge status={activeProject.status} />
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span className="text-gray-300">Progress</span>
-                                <span className="text-brand-copper font-bold">{fundingProgress}%</span>
-                            </div>
-                            <div className="h-3 w-full bg-black/40 rounded-full overflow-hidden border border-gray-700">
-                                <div className="h-full bg-brand-copper" style={{ width: `${fundingProgress}%` }}></div>
-                            </div>
-                            <div className="flex justify-between text-xs mt-1 text-gray-400">
-                                <span>${totalRaised.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                                <span>Goal: ${activeProject.funding_goal.toLocaleString()}</span>
-                            </div>
+                        <div className="flex flex-wrap justify-between items-center gap-[var(--spacing-2)]">
+                            <h2 className="font-heading font-medium text-[20px] text-white">Project Spotlight</h2>
+                            {activeProject.status === 'Fundraising' ? (
+                                <Badge
+                                    variant="highlight"
+                                    className="text-[14px] border-[var(--color-project-accent,var(--color-bg-teal))]"
+                                >
+                                    {activeProject.status}
+                                </Badge>
+                            ) : (
+                                <Badge variant="default" className="text-[14px]">{activeProject.status}</Badge>
+                            )}
                         </div>
-                        <Link href={`/${activeProject.slug || `projects/${activeProject.id}`}`} target="_blank">
-                            <Button className="w-full bg-brand-copper hover:bg-brand-copper/90 text-white mt-2">
-                                View Public Page <ExternalLink className="ml-2 w-4 h-4" />
-                            </Button>
-                        </Link>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-[var(--spacing-6)]">
+                        <ProgressBar
+                            value={fundingProgress}
+                            percentFunded={fundingProgress}
+                            amountRaised={`$${formatAmount(totalRaised)}`}
+                            goal={`of $${Number(activeProject.funding_goal || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })}`}
+                            mobile
+                        />
+                        <Button
+                            asChild
+                            variant="primary"
+                            size="sm"
+                            className="w-full gap-2 hover:bg-[var(--color-project-accent,var(--color-bg-teal))] hover:text-white focus-visible:bg-[var(--color-project-accent,var(--color-bg-teal))] focus-visible:text-white"
+                        >
+                            <Link
+                                href={`/${activeProject.slug || `projects/${activeProject.id}`}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                View public page
+                                <span className="material-symbols-rounded text-[18px]! leading-none" aria-hidden="true">open_in_new</span>
+                            </Link>
+                        </Button>
                     </CardContent>
                 </DarkCard>
 
                 {/* 2.1 & 2.2 Funds & Momentum */}
-                <Card className="bg-brand-darker border-none text-white shadow-lg lg:col-span-2">
-                    <CardContent className="p-6 h-full flex flex-col lg:flex-row gap-8 items-center justify-around">
-                        <div className="text-center lg:text-left">
-                            <p className="text-gray-400 text-sm uppercase tracking-wider mb-1">Total Funds Raised</p>
-                            <div className="text-5xl font-bold text-white flex items-center justify-center lg:justify-start gap-2">
-                                <span className="text-brand-copper text-3xl">$</span>
-                                {totalRaised.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <DarkCard className="lg:col-span-2">
+                    {/* First column sizes to the amount so large totals don't overflow */}
+                    <CardContent className="flex-1 grid content-center lg:grid-cols-[auto_1fr_1fr]">
+                        {stats.map((stat) => (
+                            <div
+                                key={stat.label}
+                                className="flex flex-col gap-[var(--spacing-1)] min-w-0 border-[var(--card-border-default)] py-[var(--spacing-5)] first:pt-0 last:pb-0 not-first:border-t lg:py-0 lg:px-[var(--spacing-6)] lg:first:pl-0 lg:last:pr-0 lg:not-first:border-t-0 lg:not-first:border-l"
+                            >
+                                <p className="font-body text-[14px] text-[var(--color-text-300)]">{stat.label}</p>
+                                <p className="font-body font-[600] text-[20px] md:text-[32px] leading-[1.2] text-white break-words">{stat.value}</p>
                             </div>
-                        </div>
-                        
-                        <div className="h-px w-full lg:w-px lg:h-16 bg-gray-700"></div>
-                        
-                        <div className="text-center lg:text-left">
-                            <p className="text-gray-400 text-sm uppercase tracking-wider mb-1">Total Backers</p>
-                            <div className="text-5xl font-bold text-white flex items-center justify-center lg:justify-start gap-2">
-                                <Users className="w-8 h-8 text-brand-copper" />
-                                {totalBackers.toLocaleString()}
-                            </div>
-                        </div>
-                        
-                        <div className="h-px w-full lg:w-px lg:h-16 bg-gray-700"></div>
-                        
-                        <div className="text-center lg:text-left">
-                            <p className="text-gray-400 text-sm uppercase tracking-wider mb-1">Last Contribution</p>
-                            <div className="text-2xl font-semibold text-white">
-                                {timeAgoStr}
-                            </div>
-                            <p className="text-xs text-gray-500 mt-1">Keep the momentum going!</p>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {/* --- SECTION 3: Tier Performance --- */}
-            <div className="grid gap-6 lg:grid-cols-3">
-                <DarkCard className="lg:col-span-3">
-                    <CardHeader>
-                        <CardTitle>Tier Performance</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="rounded-md border border-gray-700 overflow-hidden">
-                            <Table>
-                                <TableHeader className="bg-brand-darker">
-                                    <TableRow className="border-gray-700 hover:bg-transparent">
-                                        <TableHead className="text-gray-400">Tier Name</TableHead>
-                                        <TableHead className="text-gray-400">Price</TableHead>
-                                        <TableHead className="text-gray-400">Seats Sold</TableHead>
-                                        <TableHead className="text-gray-400">Total Raised</TableHead>
-                                        {SHOW_SLOT_LIMITS && <TableHead className="text-gray-400 text-right">Availability</TableHead>}
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {tierPerformance.map((tier) => (
-                                        <TableRow key={tier.id} className="border-gray-700 hover:bg-white/5">
-                                            <TableCell className="font-medium text-white">{tier.name}</TableCell>
-                                            <TableCell className="text-gray-300">${tier.price}</TableCell>
-                                            <TableCell className="text-white">{tier.count}</TableCell>
-                                            <TableCell className="text-brand-copper font-bold">${tier.total.toLocaleString()}</TableCell>
-                                            {SHOW_SLOT_LIMITS && (
-                                                <TableCell className="text-right text-gray-300">
-                                                    {tier.total_slots
-                                                        ? `${Math.max(0, tier.total_slots - tier.claimed_slots)} / ${tier.total_slots} left`
-                                                        : 'Unlimited'
-                                                    }
-                                                </TableCell>
-                                            )}
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </div>
+                        ))}
                     </CardContent>
                 </DarkCard>
             </div>
+
+            {/* --- SECTION 3: Tier Performance --- */}
+            <DarkCard>
+                <CardHeader>
+                    <h2 className="font-heading font-medium text-[20px] text-white">Tier Performance</h2>
+                </CardHeader>
+                <CardContent>
+                    <Table>
+                        <TableHeader>
+                            <TableRow className="hover:bg-transparent">
+                                <TableHead>Tier Name</TableHead>
+                                <TableHead>Price</TableHead>
+                                <TableHead>Seats Sold</TableHead>
+                                <TableHead>Total Raised</TableHead>
+                                {SHOW_SLOT_LIMITS && <TableHead className="text-right">Availability</TableHead>}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {tierPerformance.length > 0 ? tierPerformance.map((tier) => (
+                                <TableRow key={tier.id}>
+                                    <TableCell className="text-white">{tier.name}</TableCell>
+                                    <TableCell className="text-white">${formatAmount(tier.price)}</TableCell>
+                                    <TableCell className="text-white">{tier.count}</TableCell>
+                                    <TableCell className="text-white font-[600]">${formatAmount(tier.total)}</TableCell>
+                                    {SHOW_SLOT_LIMITS && (
+                                        <TableCell className="text-right">
+                                            {tier.total_slots
+                                                ? `${Math.max(0, tier.total_slots - tier.claimed_slots)} / ${tier.total_slots} left`
+                                                : 'Unlimited'
+                                            }
+                                        </TableCell>
+                                    )}
+                                </TableRow>
+                            )) : (
+                                <TableRow className="hover:bg-transparent">
+                                    <TableCell colSpan={SHOW_SLOT_LIMITS ? 5 : 4} className="text-center py-8 text-[var(--color-text-300)]">
+                                        No tiers yet.
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </DarkCard>
 
             {/* --- SECTION 4: Transaction Feed (Client Component) --- */}
             <TransactionFeed projectId={activeProject.id} />
@@ -277,20 +300,18 @@ export default async function ArtistDashboardPage(props: {
     );
 }
 
-// Simple Badge Helper
-function Badge({ status }: { status: string }) {
-    const isLive = status === 'active' || status === 'Live' || status === 'Fundraising';
-    return (
-        <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
-            isLive ? 'bg-green-900 text-green-300 border border-green-700' : 'bg-gray-700 text-gray-300'
-        }`}>
-            {status}
-        </span>
-    );
+// Two-decimal amount, without the currency symbol
+function formatAmount(amount: number | string) {
+    return Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // Helper to calculate "Time Ago" without external deps
 function timeAgo(date: Date) {
+    const format = (value: number, unit: string) => {
+        const count = Math.floor(value);
+        return `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+    };
+
     let seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
     
     // Handle future dates or clock skew by treating as "Just now"
@@ -300,19 +321,19 @@ function timeAgo(date: Date) {
     }
     
     let interval = seconds / 31536000;
-    if (interval > 1) return Math.floor(interval) + " years ago";
+    if (interval > 1) return format(interval, 'year');
     
     interval = seconds / 2592000;
-    if (interval > 1) return Math.floor(interval) + " months ago";
+    if (interval > 1) return format(interval, 'month');
     
     interval = seconds / 86400;
-    if (interval > 1) return Math.floor(interval) + " days ago";
+    if (interval > 1) return format(interval, 'day');
     
     interval = seconds / 3600;
-    if (interval > 1) return Math.floor(interval) + " hours ago";
+    if (interval > 1) return format(interval, 'hour');
     
     interval = seconds / 60;
-    if (interval > 1) return Math.floor(interval) + " minutes ago";
+    if (interval > 1) return format(interval, 'minute');
     
-    return Math.floor(seconds) + " seconds ago";
+    return format(seconds, 'second');
 }

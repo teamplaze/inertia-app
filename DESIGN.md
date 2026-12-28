@@ -18,8 +18,8 @@ artist can be loud.
 - **Dark only.** The app ships with `class="dark"` on `<html>` and a black body. Light-mode tokens
   exist in `:root` but are not a supported theme.
 - **Square, not soft.** Buttons and inputs are `rounded-none`. Cards and containers use 12px.
-- **One accent per screen.** On a project page the accent is the artist's color; elsewhere it is
-  Inertia teal. Orange (copper) is the secondary brand color, not a second accent fighting the first.
+- **One accent per screen.** On a project page the accent is the artist's color, and so it is on
+  `/artist/dashboard`, because that page is about one project; elsewhere it is Inertia teal. Orange (copper) is the secondary brand color, not a second accent fighting the first.
 - **White is the primary action.** The primary button is white with black text and turns teal on hover.
 
 ---
@@ -110,6 +110,21 @@ Never pass it through an intermediary token defined in `:root`. Those resolve at
 see the inline value. (The existing `--card-border-accent`, `--hero-fill` etc. work only because each
 component re-declares the full `var(...)` chain.)
 
+`/artist/dashboard` also uses the artist's color, because the page is about one project. It sets the
+same variable on the outer `<div>` in `page.tsx` (the layout doesn't know the project), with no hex
+fallback: when a project has no colors, children fall back to teal. There it drives the progress fill,
+the `Fundraising` badge border, the project name, button hover and focus fills/borders, the loading
+spinner and the footer glow. The focus ring stays `#bfdcd9`.
+
+The footer renders in the root layout, outside the page, so it can't see the variable on that `<div>`.
+`ProjectAccent` (`src/components/dashboard/ProjectAccent.tsx`) also sets it on the document root while
+the dashboard is open and removes it on leaving. The inline style stays so the page content has the
+right color on first paint.
+
+`Button` defaults to teal for hover and focus, so pages that use the artist's color override it at the
+call site through `className`, writing out the full `var(--color-project-accent,var(--color-bg-teal))`
+chain. Don't change `button.tsx` for this.
+
 Accent drives: active wave border, progress fill, perk/callout icon backgrounds, completed milestones,
 carousel active dot.
 
@@ -173,6 +188,9 @@ Don't "correct" it to 600.
 | Smallest | 12px    | 12px   | 400, 600     |
 
 Base body is 18px on desktop. Inputs use 18px too.
+
+For 600 body text use `font-[600]`. The theme sets `--font-weight-semibold` to 500, so `font-semibold`
+(like `font-medium`) resolves to 500, and Albert Sans only loads 400 and 600: it renders as regular.
 
 ### Interactive (MADE Outer Sans, line-height 120%)
 
@@ -251,8 +269,36 @@ Select chevron: Material Symbol `keyboard_arrow_down`, 24px. Textarea: `resize-n
 - **Accent card** (active wave, highlighted): same, border in project accent.
 - **AuthCard** (`auth-card.tsx`): standard dark card centered on black, 32px padding, max 560px,
   nav clearance built in.
-- `DarkCard` (`card-dark.tsx`) and `regularCardStyle` / `gradientCardStyle` (`src/lib/cardStyles.ts`)
-  are the pre-reskin card styles (copper border, teal fill). See Open questions.
+- `DarkCard` (`card-dark.tsx`) is a thin wrapper around `Card` and matches the standard dark card
+  surface, border and radius. `Card`'s built-in padding is 24px.
+- **Card title:** a real `<h2>`, `font-heading font-medium text-[20px] text-white`.
+- `regularCardStyle` / `gradientCardStyle` (`src/lib/cardStyles.ts`) are still the pre-reskin card
+  styles. See Open questions.
+
+### Stat tiles
+Set by `/artist/dashboard`. Several tiles share one standard dark card; a tile has no surface of its own.
+- **Label:** body 14px, `--color-text-300`, sentence case, above the value.
+- **Value:** body `font-[600]`, `text-[20px] md:text-[32px]`, line-height 1.2, white. Money and counts
+  are never copper, teal or the accent. The `$` sits inline at the same size and color.
+- **Layout:** left-aligned at every breakpoint. Stacked below `lg`, three columns from `lg`, separated
+  by 1px `--card-border-default` dividers. The money column sizes to its content so large amounts
+  don't overflow.
+- No icons and no filler captions.
+
+### Table — `table.tsx`
+Set by `/artist/dashboard`. The defaults carry the style, so don't restyle cells one by one. The table
+sits directly in the card, with no bordered wrapper of its own.
+- **Header cells:** body 14px, weight 400, `--color-text-300`, no background.
+- **Body cells:** body 16px, `--color-text-200`. Use `text-white` for the row's key values (names,
+  money, counts) and add `font-[600]` for the main amount.
+- **Rows:** 1px `--card-border-default` divider, `bg-white/5` on hover. Header and empty rows use
+  `hover:bg-transparent`.
+- **Currency:** `en-US`. Totals and prices keep two decimals. Individual contributions show whole
+  dollars, rounded for display only; exports stay exact. Funding goals are whole dollars.
+- **Dates:** `en-US`, short month ("Dec 8, 2026").
+- **Empty:** one centered full-width row, `--color-text-300`. A failed load shows error text
+  (`#ff8383`, `role="alert"`), never the empty row.
+- **Narrow screens:** cells don't wrap; the table scrolls horizontally in its container.
 
 ### Other components
 Accordion (12px, `#3f4948` border → white when expanded), Badge (4px, gray-300 border, teal
@@ -307,13 +353,12 @@ Inconsistencies found while writing this file. Each needs a decision before chan
 3. ~~`brand-teal-selected` disagrees~~ **Fixed 2026-12-08:** Tailwind `--color-brand-teal-selected`
    was `#4A6B68`, a leftover from the pre-rebrand palette (old teal `#64918E`, old copper `#CB945E`)
    that commit fc3ba1a missed. It now matches `BRAND.tealSelected`: teal-600 `#347c76`.
-4. **Old card styles.** `DarkCard` (`bg-brand-dark border-brand-copper`) and `cardStyles.ts` predate
-   the reskin and don't match the `#0f1111` / `#3f4948` card pattern. CLAUDE.md defers the
-   DarkCard update to the `/artist/dashboard` reskin.
+4. **Old card styles.** `cardStyles.ts` predates the reskin and doesn't match the `#0f1111` /
+   `#3f4948` card pattern. `DarkCard` was fixed in the `/artist/dashboard` reskin and now matches it.
 5. **Light-mode focus ring.** `:root` uses `#9ecac6`, `.dark` uses `#bfdcd9`. Only matters if light
    mode ever ships.
 6. **shadcn defaults.** The shadcn `--background`, `--primary`, `--card`… tokens are still the stock
-   slate values and are used by unreskinned components. Remaining reskin: `/artist/dashboard`,
+   slate values and are used by unreskinned components. Remaining reskin: only
    `/admin/invite`.
 7. **Responsive button sizes.** The kit defines smaller mobile button text; `Button` doesn't apply it.
 8. **Press kit labels** the orange swatch "Teal". Cosmetic, kit only.

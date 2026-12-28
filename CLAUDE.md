@@ -46,7 +46,6 @@ get a UI, but that is not needed yet — do not build one.
      Loops connector) and replaces the hand-sent Profile & Discord campaigns.
 4. **Database and codebase audit.** Collaborative: propose removals with evidence, and never drop a column
    or delete a file unilaterally. Known candidates:
-   - Artist dashboard status Badge accepts `active` / `Live`, which aren't real `projects.status` values.
    - `TierCard.tsx` is unused (replaced by `WaveCard`).
    - Budget tables (`budget_categories`, `budget_line_items`), `increment_tier_stats`, and the two
      migration directories.
@@ -220,9 +219,9 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
   Fan Stories, FAQSection (10 hardcoded Q&A)
 - Auth pages: /sign-up, /login, /forgot-password, /reset-password
 - /network, /account, /account/profile, /success
+- /artist/dashboard, plus its access-denied page (src/app/artist/forbidden.tsx)
 
 ### Remaining
-- /artist/dashboard
 - Artist invite page (/admin/invite, src/app/admin/invite/page.tsx)
 
 ## Key patterns — reskin conventions
@@ -354,17 +353,17 @@ These were made without a designer spec and are deliberate choices — do not re
 - **Empty state (no contributions)**: icon + heading + subtext + CTA to /#featured-projects, inline in
   ContributionsTable; not extracted — two items too small to justify a shared component
 - **Sidebar nav**: inline in layout.tsx — two links too few to justify a shared component
-- **Profile card sections**: inline #0f1111 / #3f4948 style, not DarkCard — DarkCard update deferred to
-  dashboard reskin to avoid touching unreskinned dashboard surfaces prematurely
+- **Profile card sections**: inline #0f1111 / #3f4948 style, not DarkCard — written before DarkCard was
+  updated. DarkCard now has the same surface, border and radius (/artist/dashboard reskin), so new work can use it
 - **Nav-clearance coupling**: pt-[96px] md:pt-[120px] is currently baked into AuthCard, so every AuthCard
   page gets it automatically. /account is the first non-AuthCard authenticated page to need clearance;
-  /success, /artist/dashboard, and /admin/invite hit the same issue and currently handle it inconsistently (see below). Decision: apply locally per layout
-  for now (pt-[96px] md:pt-[120px] on the outer container in account/layout.tsx). Revisit hoisting to a
-  shared authenticated shell when /artist/dashboard is reskinned and we can see all consumers — same
-  deferral logic as DarkCard.
-  Current state: /success uses a flat pt-[120px] (no mobile variant); /artist/dashboard has no clearance, so its
-  sticky top-0 header is overlapped by the fixed nav; /admin/invite uses py-20 (80px), below the 96px/120px
-  convention (content is vertically centered, so overlap is unlikely in practice).
+  /success, /artist/dashboard, and /admin/invite have the same need. Decision: apply locally per layout
+  for now (pt-[96px] md:pt-[120px] on the outer container in account/layout.tsx and artist/dashboard/layout.tsx).
+  With /artist/dashboard reskinned, all consumers are visible, so hoisting to a shared authenticated shell can
+  now be decided; it has not been done.
+  Current state: /account and /artist/dashboard use the standard clearance; /success uses a flat pt-[120px]
+  (no mobile variant); /admin/invite uses py-20 (80px), below the 96px/120px convention (content is vertically
+  centered, so overlap is unlikely in practice).
 
 ### PerksSection (2026-07-09)
 - **All six categories render unconditionally**: removed the `availableCategories.has(cat)` filter so
@@ -389,7 +388,13 @@ These were made without a designer spec and are deliberate choices — do not re
 - Navigation mobile: further review may be needed
 - `purchase_completed` can be double-counted: it fires from both the Stripe webhook and the /success page with no shared
   dedup key, and refreshing /success fires the client event again.
-- /artist/dashboard: sticky header is overlapped by the fixed nav (no clearance applied).
+- /artist/dashboard: Total Backers reads `projects.backer_count`, but Total Raised sums `contributions`, so the two
+  can drift.
+- /artist/dashboard: the totals and the CSV export have no pagination and may undercount past Supabase's row cap
+  (verify the project's setting).
+- /artist/dashboard: donations count in Total Raised but have no Tier Performance row, so the tier totals don't
+  add up to it.
+- src/app/artist/dashboard/page.tsx queries `projects` directly instead of going through fetchProject.ts.
 - Stripe webhook silently swallows RPC errors: `increment_tier_stats` and `increment_project_stats`
   (src/app/api/webhooks/stripe/route.ts, both via `.rpc()`) never check the returned `{ error }` — a
   failure logs nothing and the webhook still returns 200. `increment_project_stats` likely maintains
