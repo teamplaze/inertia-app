@@ -1,6 +1,6 @@
 // File: src/app/artist/dashboard/layout.tsx
 import { createClient } from '@/lib/supabase/server';
-import { redirect, forbidden } from 'next/navigation';
+import { redirect } from 'next/navigation';
 import React from 'react';
 import { Badge } from '@/components/ui/badge';
 
@@ -28,7 +28,7 @@ export default async function ArtistDashboardLayout({
 
   // Allow Artists OR Admins. Block everyone else (Fans).
   if (!profile || (profile.user_type !== 'artist' && profile.user_type !== 'admin')) {
-    forbidden();
+    redirect('/');
   }
 
   return (

@@ -219,7 +219,7 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
   Fan Stories, FAQSection (10 hardcoded Q&A)
 - Auth pages: /sign-up, /login, /forgot-password, /reset-password
 - /network, /account, /account/profile, /success
-- /artist/dashboard, plus its access-denied page (src/app/artist/forbidden.tsx)
+- /artist/dashboard. Users without artist or admin access are redirected to /.
 
 ### Remaining
 - Artist invite page (/admin/invite, src/app/admin/invite/page.tsx)
