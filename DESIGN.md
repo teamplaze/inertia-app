@@ -358,7 +358,6 @@ Inconsistencies found while writing this file. Each needs a decision before chan
 5. **Light-mode focus ring.** `:root` uses `#9ecac6`, `.dark` uses `#bfdcd9`. Only matters if light
    mode ever ships.
 6. **shadcn defaults.** The shadcn `--background`, `--primary`, `--card`… tokens are still the stock
-   slate values and are used by unreskinned components. Remaining reskin: only
-   `/admin/invite`.
+   slate values and are used by unreskinned components. No pages remain in the reskin.
 7. **Responsive button sizes.** The kit defines smaller mobile button text; `Button` doesn't apply it.
 8. **Press kit labels** the orange swatch "Teal". Cosmetic, kit only.

@@ -220,9 +220,10 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
 - Auth pages: /sign-up, /login, /forgot-password, /reset-password
 - /network, /account, /account/profile, /success
 - /artist/dashboard. Users without artist or admin access are redirected to /.
+- /admin/invite (artist invite page, src/app/admin/invite/page.tsx)
 
 ### Remaining
-- Artist invite page (/admin/invite, src/app/admin/invite/page.tsx)
+- None. Every page has been reskinned.
 
 ## Key patterns — reskin conventions
 
@@ -358,12 +359,11 @@ These were made without a designer spec and are deliberate choices — do not re
 - **Nav-clearance coupling**: pt-[96px] md:pt-[120px] is currently baked into AuthCard, so every AuthCard
   page gets it automatically. /account is the first non-AuthCard authenticated page to need clearance;
   /success, /artist/dashboard, and /admin/invite have the same need. Decision: apply locally per layout
-  for now (pt-[96px] md:pt-[120px] on the outer container in account/layout.tsx and artist/dashboard/layout.tsx).
-  With /artist/dashboard reskinned, all consumers are visible, so hoisting to a shared authenticated shell can
+  for now (pt-[96px] md:pt-[120px] on the outer container in account/layout.tsx, artist/dashboard/layout.tsx and
+  admin/layout.tsx). With the reskin complete, all consumers are visible, so hoisting to a shared authenticated shell can
   now be decided; it has not been done.
-  Current state: /account and /artist/dashboard use the standard clearance; /success uses a flat pt-[120px]
-  (no mobile variant); /admin/invite uses py-20 (80px), below the 96px/120px convention (content is vertically
-  centered, so overlap is unlikely in practice).
+  Current state: /account, /artist/dashboard and /admin/invite use the standard clearance; /success uses a
+  flat pt-[120px] (no mobile variant).
 
 ### PerksSection (2026-07-09)
 - **All six categories render unconditionally**: removed the `availableCategories.has(cat)` filter so

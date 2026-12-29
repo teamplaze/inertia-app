@@ -32,18 +32,14 @@ export default async function AdminLayout({
 
   // 3. Render the admin page if authorized
   return (
-    <div className="min-h-screen bg-brand-darker">
-      <header className="border-b border-brand-copper/20 bg-brand-dark/50 backdrop-blur sticky top-0 z-40">
-        <div className="container mx-auto px-4 h-14 flex items-center justify-between">
-          <span className="text-brand-copper font-bold tracking-wider">INERTIA ADMIN</span>
-          <div className="text-xs text-gray-400">
-            {user.email}
-          </div>
-        </div>
-      </header>
-      <main>
-        {children}
-      </main>
+    <div className="container mx-auto px-4 pt-[96px] pb-12 md:pt-[120px] max-w-7xl">
+      <div className="flex flex-wrap items-center justify-between gap-x-[var(--spacing-4)] gap-y-[var(--spacing-2)] mb-[var(--spacing-8)]">
+        <p className="font-heading font-medium text-[16px] md:text-[18px] text-[var(--color-text-300)]">
+          Inertia Admin
+        </p>
+        <p className="font-body text-[14px] text-[var(--color-text-300)] break-all">{user.email}</p>
+      </div>
+      <div>{children}</div>
     </div>
   );
 }
