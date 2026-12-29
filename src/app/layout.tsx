@@ -2,7 +2,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import localFont from 'next/font/local';
-import { Albert_Sans } from 'next/font/google';
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { PHProvider } from "./providers";
@@ -32,9 +31,19 @@ const madeOuterSans = localFont({
   variable: '--font-made-outer-sans',
 });
 
-const albertSans = Albert_Sans({
-  subsets: ['latin'],
-  weight: ['400', '600'],
+const albertSans = localFont({
+  src: [
+    {
+      path: '../../public/fonts/AlbertSans-Regular.ttf',
+      weight: '400',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/AlbertSans-SemiBold.ttf',
+      weight: '600',
+      style: 'normal',
+    },
+  ],
   variable: '--font-albert-sans',
 });
 
