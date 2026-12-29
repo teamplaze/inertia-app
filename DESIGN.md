@@ -158,7 +158,7 @@ lighting from the top); the artist background has no code utility yet.
 | Role                       | Family          | Token            | Loaded in                                  |
 |----------------------------|-----------------|------------------|--------------------------------------------|
 | Headings, buttons, display | MADE Outer Sans | `font-heading`   | `localFont()` in `layout.tsx`, files in `public/fonts/` (commercial license) |
-| Body, inputs, UI text      | Albert Sans     | `font-body`      | `next/font/google`, weights 400 and 600    |
+| Body, inputs, UI text      | Albert Sans     | `font-body`      | `localFont()` in `layout.tsx`, files in `public/fonts/`, weights 400 and 600 |
 
 MADE Outer Sans file weights: Regular 400, Medium 500, Bold 600, Black 700.
 
