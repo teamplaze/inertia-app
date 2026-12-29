@@ -93,7 +93,7 @@ export default function Navigation() {
       </div>
 
       {/* Right side: auth + mobile hamburger */}
-      <div className="flex items-center gap-[var(--spacing-3)]">
+      <div className="flex min-h-[44px] items-center gap-[var(--spacing-3)]">
         {paymentsEnabled ? (
           user ? (
             <DropdownMenu>

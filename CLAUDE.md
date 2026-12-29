@@ -227,6 +227,8 @@ Project IDs: Babatunde dev = 5, prod = 2. Dev and prod tier IDs differ too.
 
 ## Key patterns — reskin conventions
 
+- `scrollbar-gutter` and the `data-scroll-locked` override in globals.css work as a pair; don't remove one without the other.
+
 ### AuthCard pattern (all auth + form pages)
 Component: src/components/ui/auth-card.tsx
 - Black full-screen bg, centered card
