@@ -1,13 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { DarkCard } from "@/components/ui/card-dark";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Copy, Check, ShieldAlert } from "lucide-react";
 // Using relative import to ensure build stability
 import { createClient } from "../../../lib/supabase/client";
 
@@ -17,14 +14,20 @@ type Project = {
   artist_name: string; // Added artist_name to type
 };
 
+const labelClass = "font-heading font-medium text-[14px] leading-[1.2] text-white";
+const helperClass = "font-body font-normal text-[14px] leading-[1.5] text-[var(--color-text-300)]";
+const errorClass = "font-body font-normal text-[14px] leading-[1.5] text-[#ff8383]";
+
 export default function AdminInvitePage() {
   const [email, setEmail] = useState("");
   const [projectId, setProjectId] = useState<string>("");
   const [projects, setProjects] = useState<Project[]>([]);
-  const [inviteLink, setInviteLink] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [projectsFailed, setProjectsFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; general?: string }>({});
+  const [invite, setInvite] = useState<{ link: string; email: string } | null>(null);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const supabase = createClient();
 
@@ -38,17 +41,28 @@ export default function AdminInvitePage() {
         .order('created_at', { ascending: false });
       
       if (data) setProjects(data);
-      if (error) console.error("Error fetching projects:", error);
+      if (error) {
+        console.error("Error fetching projects:", error);
+        setProjectsFailed(true);
+      }
     };
     fetchProjects();
   }, [supabase]);
 
-  const handleGenerate = async (e: React.FormEvent) => {
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+
+  const validate = () => {
+    const newErrors: typeof errors = {};
+    if (!email.trim()) newErrors.email = "Email is required";
+    else if (!/^\S+@\S+\.\S+$/.test(email)) newErrors.email = "Enter a valid email address";
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
+    if (!validate()) return;
     setLoading(true);
-    setError("");
-    setCopied(false);
-    setInviteLink("");
 
     try {
       const res = await fetch('/api/admin/invite', {
@@ -59,115 +73,178 @@ export default function AdminInvitePage() {
             projectId: projectId ? parseInt(projectId) : null 
         })
       });
-      
-      const data = await res.json();
-      
-      if (!res.ok) {
+
+      // A crashed or timed-out request may not return JSON
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.link) {
         throw new Error(data.error || "Failed to generate invite");
       }
 
-      setInviteLink(data.link);
-    } catch (err: any) {
+      setInvite({ link: data.link, email });
+    } catch (err) {
       console.error(err);
-      setError(err.message);
+      setErrors({ general: err instanceof Error ? err.message : "Failed to generate invite" });
     } finally {
       setLoading(false);
     }
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(inviteLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyToClipboard = async () => {
+    if (!invite) return;
+    clearTimeout(copyTimer.current);
+    try {
+      await navigator.clipboard.writeText(invite.link);
+      setCopyStatus("copied");
+      copyTimer.current = setTimeout(() => setCopyStatus("idle"), 2000);
+    } catch (err) {
+      console.error(err);
+      setCopyStatus("failed");
+    }
+  };
+
+  const reset = () => {
+    clearTimeout(copyTimer.current);
+    setCopyStatus("idle");
+    setEmail("");
+    setProjectId("");
+    setErrors({});
+    setInvite(null);
   };
 
   return (
-    <div className="container mx-auto py-20 px-4 flex justify-center min-h-[60vh] items-center">
-      <DarkCard className="w-full max-w-md">
-        <CardHeader>
-          <div className="flex items-center gap-2 text-brand-copper mb-2">
-            <ShieldAlert className="w-5 h-5" />
-            <span className="text-xs font-mono uppercase tracking-widest">Internal Tool</span>
-          </div>
-          <CardTitle className="text-2xl text-white">Generate Artist Invite</CardTitle>
-          <CardDescription className="text-gray-400">
-            Create a secure, one-time signup link for a new artist and link them to a project team.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <form onSubmit={handleGenerate} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-gray-200">Artist Email</Label>
-              <Input 
-                id="email" 
-                type="email" 
-                placeholder="artist@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="bg-black/20 border-gray-600 text-white focus-visible:ring-brand-copper"
-                required
-              />
-            </div>
+    <DarkCard className="w-full max-w-[560px] mx-auto p-[var(--spacing-5)] md:p-[var(--spacing-8)]">
+      <div className="flex flex-col gap-[var(--spacing-2)]">
+        <h1 className="font-heading font-medium text-[32px] leading-[1.2] text-white">
+          Generate artist invite
+        </h1>
+        <p className="font-body font-normal text-[18px] leading-[1.5] text-[var(--color-text-200)]">
+          Create a secure, one-time signup link for a new artist and link them to a project team.
+        </p>
+      </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="project" className="text-gray-200">Link to Project (Optional)</Label>
-              <Select onValueChange={setProjectId} value={projectId}>
-                <SelectTrigger className="bg-black/20 border-gray-600 text-white w-full">
-                  <SelectValue placeholder="Select a project" />
-                </SelectTrigger>
-                <SelectContent className="bg-brand-dark text-white border-gray-600">
-                  {projects.map((p) => (
-                    <SelectItem key={p.id} value={p.id.toString()}>
-                      {p.artist_name} - {p.project_title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-gray-400">
+      {invite ? (
+        <div className="flex flex-col gap-[var(--spacing-5)]">
+          <div
+            role="status"
+            className="flex items-start gap-[var(--spacing-3)] p-[var(--spacing-4)] rounded-[4px] w-full"
+            style={{
+              background: 'rgba(62,149,142,0.15)',
+              border: '1px solid var(--color-bg-teal)',
+            }}
+          >
+            <span
+              className="material-symbols-rounded text-[24px] leading-none shrink-0"
+              style={{ color: 'var(--color-bg-teal)' }}
+              aria-hidden="true"
+            >
+              check_circle
+            </span>
+            <p className="min-w-0 [overflow-wrap:anywhere] font-body font-normal text-[18px] leading-[1.5] text-white">
+              Invite link created for {invite.email}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-[var(--spacing-2)]">
+            <label htmlFor="inviteLink" className={labelClass}>
+              Invite link
+            </label>
+            <div className="flex flex-col md:flex-row gap-[var(--spacing-3)]">
+              <Input
+                id="inviteLink"
+                type="text"
+                value={invite.link}
+                readOnly
+                onFocus={(e) => e.target.select()}
+                aria-describedby="inviteLink-help"
+                className="text-white"
+              />
+              <Button
+                type="button"
+                variant="primary"
+                onClick={copyToClipboard}
+                className="shrink-0 whitespace-nowrap"
+              >
+                <span aria-live="polite">{copyStatus === "copied" ? "Copied" : "Copy link"}</span>
+              </Button>
+            </div>
+            {copyStatus === "failed" && (
+              <p role="alert" className={errorClass}>
+                Couldn&apos;t copy the link. Select it above and copy it by hand.
+              </p>
+            )}
+            <p id="inviteLink-help" className={helperClass}>
+              Valid for 7 days. The artist must sign up with this email address.
+            </p>
+          </div>
+
+          <Button type="button" variant="border" onClick={reset} className="w-full">
+            Create another invite
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={handleGenerate} noValidate className="flex flex-col gap-[var(--spacing-5)]">
+          <div className="flex flex-col gap-[var(--spacing-2)]">
+            <label htmlFor="email" className={labelClass}>
+              Artist email <span className="text-[#ff8383]">*</span>
+            </label>
+            <Input
+              id="email"
+              type="email"
+              placeholder="artist@example.com"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setErrors((p) => ({ ...p, email: undefined }));
+              }}
+              aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? "email-error" : undefined}
+            />
+            {errors.email && (
+              <p id="email-error" className={errorClass}>
+                {errors.email}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-[var(--spacing-2)]">
+            <label htmlFor="project" className={labelClass}>
+              Link to project (optional)
+            </label>
+            <Select onValueChange={setProjectId} value={projectId}>
+              <SelectTrigger id="project" aria-describedby="project-help">
+                <SelectValue placeholder="Select a project" />
+              </SelectTrigger>
+              <SelectContent>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id.toString()}>
+                    {p.artist_name} - {p.project_title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {projectsFailed ? (
+              <p id="project-help" className={errorClass}>
+                Couldn&apos;t load projects. Refresh before sending an invite that needs one.
+              </p>
+            ) : (
+              <p id="project-help" className={helperClass}>
                 The user will be added as a member of this project.
               </p>
-            </div>
-            
-            {error && (
-              <p className="text-red-400 text-sm">{error}</p>
             )}
+          </div>
 
-            <Button 
-              type="submit" 
-              className="w-full bg-brand-copper hover:bg-brand-copper/90 text-white font-medium"
-              disabled={loading}
-            >
-              {loading ? "Generating Token..." : "Generate Invite Link"}
-            </Button>
-          </form>
-
-          {inviteLink && (
-            <div className="pt-4 border-t border-gray-700 animate-in fade-in slide-in-from-top-2">
-              <Label className="text-xs text-gray-400 mb-2 block uppercase tracking-wide">
-                Invitation Link (Valid for 7 Days)
-              </Label>
-              <div className="flex items-center gap-2 bg-black/40 p-1 rounded-md border border-gray-700">
-                <Input 
-                  value={inviteLink} 
-                  readOnly 
-                  className="bg-transparent border-none text-sm text-brand-copper h-auto py-2 focus-visible:ring-0"
-                />
-                <Button 
-                  size="icon" 
-                  variant="ghost" 
-                  onClick={copyToClipboard}
-                  className="h-8 w-8 text-gray-400 hover:text-white shrink-0 mr-1"
-                >
-                  {copied ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
-                </Button>
-              </div>
-              <p className="text-xs text-gray-500 mt-2">
-                Share this link with the artist. They will generally be added to the project upon signup.
-              </p>
-            </div>
+          {errors.general && (
+            <p role="alert" className={`${errorClass} text-center`}>
+              {errors.general}
+            </p>
           )}
-        </CardContent>
-      </DarkCard>
-    </div>
+
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={loading}>
+            {loading ? "Generating..." : "Generate invite link"}
+          </Button>
+        </form>
+      )}
+    </DarkCard>
   );
 }

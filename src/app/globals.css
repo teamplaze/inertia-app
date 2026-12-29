@@ -561,3 +561,13 @@
     line-height: var(--line-height-heading);
   }
 }
+
+/* Keep the scrollbar's space reserved so the fixed nav never shifts when Radix
+   locks scrolling. Radix also adds a margin for the hidden scrollbar, which would
+   double up, so cancel it. Both rules are needed. */
+html {
+  scrollbar-gutter: stable;
+}
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+}

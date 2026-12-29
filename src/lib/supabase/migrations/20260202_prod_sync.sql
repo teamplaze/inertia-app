@@ -1,3 +1,6 @@
+-- DO NOT RE-RUN. Historical record of the Feb 2026 prod sync. Later security
+-- changes are in
+-- supabase/migrations/20261229000000_lock_down_profiles_and_waitlist.sql
 -- 1. Create/Ensure USER_TYPE Type exists
 DO $$ BEGIN
     CREATE TYPE public.user_type AS ENUM ('fan', 'artist', 'admin');
@@ -68,10 +71,8 @@ DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can update own profile') THEN
         CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
     END IF;
-    -- Profiles: Read public (usually needed for displaying backer names)
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Public profiles are viewable by everyone') THEN
-        CREATE POLICY "Public profiles are viewable by everyone" ON public.profiles FOR SELECT USING (true);
-    END IF;
+    -- Removed 2026-12-29: public read policy on profiles. It exposed phone and
+    -- address. See the lockdown migration.
 
     -- Project Members: View own
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE policyname = 'Users can view their own project memberships') THEN
